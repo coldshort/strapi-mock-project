@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strapi
+  namespace: do2602-lhlong
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: strapi }
+  template:
+    metadata:
+      labels: { app: strapi }
+    spec:
+      nodeSelector:
+        owner: lhlong
+      tolerations:
+        - key: owner
+          operator: Equal
+          value: lhlong
+          effect: NoSchedule
+      containers:
+        - name: strapi
+          image: 527055790396.dkr.ecr.ap-southeast-1.amazonaws.com/do2602/lhlong:strapi-v2
+          ports:
+            - containerPort: 1337
+          envFrom:
+            - secretRef:
+                name: strapi-secrets
+          env:
+            - { name: HOST, value: "0.0.0.0" }
+            - { name: PORT, value: "1337" }
+            - { name: DATABASE_CLIENT, value: "postgres" }
+            - { name: DATABASE_HOST, value: "strapi-db-postgresql.do2602-lhlong.svc.cluster.local" }
+            - { name: DATABASE_PORT, value: "5432" }
+            - { name: DATABASE_NAME, value: "strapi" }
+            - { name: DATABASE_USERNAME, value: "strapi" }
+            - { name: DATABASE_SSL, value: "false" }
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: strapi-db-postgresql
+                  key: password
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { memory: "1Gi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: strapi
+  namespace: do2602-lhlong
+spec:
+  selector:
+    app: strapi
+  ports:
+    - port: 1337
+      targetPort: 1337

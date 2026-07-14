@@ -1,0 +1,79 @@
+// CI/CD pipeline cho Strapi CMS -> AWS ECR -> EKS (namespace do2602-lhlong)
+// Chạy trên Jenkins đặt tại bastion (đã có sẵn instance role admin => aws/kubectl/helm dùng được, không cần nhập AWS key).
+pipeline {
+    agent any
+
+    environment {
+        // --- AWS / ECR ---
+        AWS_ACCOUNT_ID = '527055790396'
+        AWS_REGION     = 'ap-southeast-1'
+        CLUSTER_NAME   = 'do2602'
+
+        // --- Image ---
+        IMAGE_NAME     = 'do2602/lhlong'
+        IMAGE_TAG      = "strapi.v1.0.${env.BUILD_NUMBER}"
+        ECR_URL        = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        FULL_IMAGE     = "${ECR_URL}/${IMAGE_NAME}:${IMAGE_TAG}"
+
+        // --- K8s ---
+        NAMESPACE      = 'do2602-lhlong'
+        APP_DIR        = 'strapi-cms'   // build context (thư mục con trong repo)
+        STRAPI_URL     = 'https://do2602-lhlong-strapi.do2602.click/admin'
+    }
+
+    stages {
+        stage('Checkout Code') {
+            steps {
+                git url: 'https://github.com/coldshort/learning.git',
+                    branch: 'master',
+                    credentialsId: 'do2602-jenkins-github'
+            }
+        }
+
+        stage('Build & Push to ECR') {
+            steps {
+                sh "aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_URL}"
+                sh "docker build -t ${FULL_IMAGE} ${APP_DIR}"
+                sh "docker push ${FULL_IMAGE}"
+            }
+        }
+
+        stage('Deploy to K8s') {
+            steps {
+                sh "aws eks update-kubeconfig --region ${AWS_REGION} --name ${CLUSTER_NAME}"
+                sh "kubectl set image deployment/strapi strapi=${FULL_IMAGE} -n ${NAMESPACE}"
+                sh "kubectl rollout status deployment/strapi -n ${NAMESPACE} --timeout=300s"
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                // Kiem thu: retry vi Strapi can ~30-60s de boot + ALB dang ky target moi
+                sh '''
+                    echo "Cho Strapi san sang..."
+                    for i in $(seq 1 20); do
+                        code=$(curl -s -o /dev/null -w '%{http_code}' "$STRAPI_URL" || true)
+                        echo "Lan thu $i: HTTP $code"
+                        if [ "$code" = "200" ]; then
+                            echo "Strapi da len (HTTP 200)!"
+                            exit 0
+                        fi
+                        sleep 15
+                    done
+                    echo "Strapi khong tra 200 trong thoi gian cho -> that bai"
+                    exit 1
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployed Strapi ${IMAGE_TAG} thanh cong"
+        }
+        always {
+            // Xoa image local de khong day o cung Jenkins
+            sh "docker rmi ${FULL_IMAGE} || true"
+        }
+    }
+}

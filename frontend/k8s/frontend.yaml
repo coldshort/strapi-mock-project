@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: do2602-lhlong
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      nodeSelector:
+        owner: lhlong
+      tolerations:
+        - key: owner
+          operator: Equal
+          value: lhlong
+          effect: NoSchedule
+      containers:
+        - name: frontend
+          image: 527055790396.dkr.ecr.ap-southeast-1.amazonaws.com/do2602/lhlong:frontend-v1
+          ports:
+            - containerPort: 3000
+          env:
+            - name: STRAPI_URL
+              value: "http://strapi.do2602-lhlong.svc.cluster.local:1337"
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { memory: "256Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: do2602-lhlong
+spec:
+  selector:
+    app: frontend
+  ports:
+    - port: 3000
+      targetPort: 3000

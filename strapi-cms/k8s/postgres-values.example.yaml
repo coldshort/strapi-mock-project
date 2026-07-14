@@ -1,0 +1,29 @@
+# Helm values cho PostgreSQL (bitnami chart) - release "strapi-db"
+# BẢN MẪU: thay CHANGE_ME bằng mật khẩu thật rồi lưu thành postgres-values.yaml
+# (postgres-values.yaml thật bị .gitignore vì chứa mật khẩu).
+#
+# Cài: helm install strapi-db bitnami/postgresql -n do2602-lhlong -f postgres-values.yaml
+auth:
+  username: strapi
+  password: "CHANGE_ME"          # mật khẩu user strapi (dùng cho Strapi kết nối)
+  database: strapi
+  postgresPassword: "CHANGE_ME"  # mật khẩu superuser postgres
+primary:
+  # chạy trên node group riêng do2602-lhlong-ng (t3.large, có taint owner=lhlong)
+  nodeSelector:
+    owner: lhlong
+  tolerations:
+    - key: owner
+      operator: Equal
+      value: lhlong
+      effect: NoSchedule
+  # LƯU Ý: đang tắt persistence (emptyDir) vì EBS CSI của cụm bị SCP org chặn
+  # (eks-auth:AssumeRoleForPodIdentity). Bật lại true khi EBS hoạt động (dữ liệu mới bền).
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
