@@ -24,7 +24,7 @@ pipeline {
     stages {
         stage('Checkout Code') {
             steps {
-                git url: 'https://github.com/coldshort/learning.git',
+                git url: 'https://github.com/coldshort/strapi-mock-project.git',
                     branch: 'master',
                     credentialsId: 'do2602-jenkins-github'
             }
